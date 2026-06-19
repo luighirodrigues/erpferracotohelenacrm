@@ -1,6 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import { handleRequest } from "../src/http/server.js";
-import type { AutomationConfig } from "../src/types.js";
+import type { AutomationConfig, FollowUpRunOptions } from "../src/types.js";
 
 function createConfig(overrides: Partial<AutomationConfig> = {}): AutomationConfig {
   return {
@@ -42,6 +42,10 @@ async function invokeRequest(args: {
   headers?: Record<string, string>;
   body?: string;
   config?: AutomationConfig;
+  followUpRunner?: {
+    isRunning: () => boolean;
+    run: (options: FollowUpRunOptions) => Promise<{ processed: number; created: number; failed: number; skipped: number }>;
+  };
 }) {
   const chunks = args.body ? [Buffer.from(args.body)] : [];
   let chunkIndex = 0;
@@ -76,7 +80,7 @@ async function invokeRequest(args: {
       upsertSession: vi.fn().mockResolvedValue(undefined),
       upsertMessage: vi.fn().mockResolvedValue(undefined)
     },
-    followUpRunner: {
+    followUpRunner: args.followUpRunner ?? {
       isRunning: () => false,
       run: vi.fn().mockResolvedValue({ processed: 1, created: 1, failed: 0, skipped: 0 })
     }
@@ -130,11 +134,21 @@ describe("handleRequest", () => {
   });
 
   it("runs follow-ups when X-Job-Key is valid", async () => {
+    const run = vi.fn().mockResolvedValue({ processed: 1, created: 1, failed: 0, skipped: 0 });
     const response = await invokeRequest({
       method: "POST",
       url: "/internal/follow-ups/run",
       headers: {
         "x-job-key": "job-secret"
+      },
+      body: JSON.stringify({
+        openingRangeStart: "2026-06-16",
+        openingRangeEnd: "2026-06-18",
+        limit: 100
+      }),
+      followUpRunner: {
+        isRunning: () => false,
+        run
       }
     });
 
@@ -145,6 +159,23 @@ describe("handleRequest", () => {
       failed: 0,
       skipped: 0
     });
+    expect(run).toHaveBeenCalledWith({
+      openingRangeStart: "2026-06-16",
+      openingRangeEnd: "2026-06-18",
+      limit: 100
+    });
+  });
+
+  it("rejects follow-up trigger without required body fields", async () => {
+    const response = await invokeRequest({
+      method: "POST",
+      url: "/internal/follow-ups/run",
+      headers: {
+        "x-job-key": "job-secret"
+      }
+    });
+
+    expect(response.statusCode).toBe(400);
   });
 
   it("rejects follow-up trigger without X-Job-Key", async () => {

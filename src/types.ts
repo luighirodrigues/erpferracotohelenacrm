@@ -19,8 +19,8 @@ export type AutomationConfig = {
   budgetOpeningTimeColumn: string;
   budgetSentAtColumn: string;
   budgetOpenStatus: string;
-  budgetOpeningRangeStart: string;
-  budgetOpeningRangeEnd: string;
+  budgetOpeningRangeStart?: string;
+  budgetOpeningRangeEnd?: string;
   budgetContactPhoneColumns: string[];
   budgetLimit: number;
   crmCustomFieldDav: string;
@@ -84,4 +84,10 @@ export type AutomationResult = {
   created: number;
   failed: number;
   skipped: number;
+};
+
+export type FollowUpRunOptions = {
+  openingRangeStart: string;
+  openingRangeEnd: string;
+  limit: number;
 };

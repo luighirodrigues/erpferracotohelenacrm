@@ -1,16 +1,24 @@
 import { loadConfig } from "./config.js";
-import { WtsCoreContactClient, WtsCrmClient } from "./crm.js";
-import { PgBudgetRepository } from "./db.js";
-import { runBudgetAutomation } from "./job.js";
+import { createFollowUpRunner } from "./follow-up-runner.js";
 
 const config = loadConfig();
-const repository = new PgBudgetRepository(config);
-const crm = new WtsCrmClient(config.crmApiBaseUrl, config.crmBearerToken);
-const contacts = new WtsCoreContactClient(config.coreApiBaseUrl, config.crmBearerToken);
+
+if (!config.budgetOpeningRangeStart || !config.budgetOpeningRangeEnd) {
+  throw new Error(
+    "BUDGET_OPENING_RANGE_START and BUDGET_OPENING_RANGE_END are required for npm run run:once"
+  );
+}
+
+const followUpRunner = createFollowUpRunner(config);
 
 try {
-  const result = await runBudgetAutomation({ config, repository, crm, contacts });
+  const result = await followUpRunner.run({
+    openingRangeStart: config.budgetOpeningRangeStart,
+    openingRangeEnd: config.budgetOpeningRangeEnd,
+    limit: config.budgetLimit
+  });
   console.log("Budget automation finished", result);
-} finally {
-  await repository.close();
+} catch (error) {
+  console.error("Budget automation failed", error);
+  process.exitCode = 1;
 }

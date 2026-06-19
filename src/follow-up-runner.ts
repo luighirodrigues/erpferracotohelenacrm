@@ -1,10 +1,10 @@
 import { WtsCoreContactClient, WtsCrmClient } from "./crm.js";
 import { PgBudgetRepository } from "./db.js";
 import { runBudgetAutomation } from "./job.js";
-import type { AutomationConfig, AutomationResult } from "./types.js";
+import type { AutomationConfig, AutomationResult, FollowUpRunOptions } from "./types.js";
 
 export type FollowUpRunner = {
-  run(): Promise<AutomationResult>;
+  run(options: FollowUpRunOptions): Promise<AutomationResult>;
   isRunning(): boolean;
 };
 
@@ -15,18 +15,24 @@ export function createFollowUpRunner(config: AutomationConfig): FollowUpRunner {
     isRunning() {
       return running;
     },
-    async run() {
+    async run(options: FollowUpRunOptions) {
       if (running) {
         throw new FollowUpAlreadyRunningError();
       }
 
       running = true;
-      const repository = new PgBudgetRepository(config);
-      const crm = new WtsCrmClient(config.crmApiBaseUrl, config.crmBearerToken);
-      const contacts = new WtsCoreContactClient(config.coreApiBaseUrl, config.crmBearerToken);
+      const runConfig: AutomationConfig = {
+        ...config,
+        budgetOpeningRangeStart: options.openingRangeStart,
+        budgetOpeningRangeEnd: options.openingRangeEnd,
+        budgetLimit: options.limit
+      };
+      const repository = new PgBudgetRepository(runConfig);
+      const crm = new WtsCrmClient(runConfig.crmApiBaseUrl, runConfig.crmBearerToken);
+      const contacts = new WtsCoreContactClient(runConfig.coreApiBaseUrl, runConfig.crmBearerToken);
 
       try {
-        return await runBudgetAutomation({ config, repository, crm, contacts });
+        return await runBudgetAutomation({ config: runConfig, repository, crm, contacts });
       } finally {
         await repository.close();
         running = false;

@@ -2,6 +2,7 @@ import type { IncomingMessage, ServerResponse } from "node:http";
 import { createServer, type Server } from "node:http";
 import type { FollowUpRunner } from "../follow-up-runner.js";
 import { FollowUpAlreadyRunningError } from "../follow-up-runner.js";
+import { FollowUpRequestValidationError, parseFollowUpRunRequest } from "../follow-up-request.js";
 import { ingestFlwWebhook } from "../flw/flw-webhook-ingest.js";
 import type { FlwRawRepository } from "../flw/types.js";
 import type { AutomationConfig } from "../types.js";
@@ -82,10 +83,25 @@ async function handleFollowUpRun(req: IncomingMessage, res: ServerResponse, deps
     return;
   }
 
+  let body: Record<string, unknown>;
+
   try {
-    const result = await deps.followUpRunner.run();
+    body = await readJsonBody(req);
+  } catch (error) {
+    sendJson(res, 400, { error: error instanceof Error ? error.message : "Invalid JSON body" });
+    return;
+  }
+
+  try {
+    const options = parseFollowUpRunRequest(body);
+    const result = await deps.followUpRunner.run(options);
     sendJson(res, 200, result);
   } catch (error) {
+    if (error instanceof FollowUpRequestValidationError) {
+      sendJson(res, 400, { error: error.message });
+      return;
+    }
+
     if (error instanceof FollowUpAlreadyRunningError) {
       sendJson(res, 409, { error: error.message });
       return;

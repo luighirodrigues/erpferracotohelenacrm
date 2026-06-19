@@ -13,12 +13,14 @@ type RunBudgetAutomationArgs = {
 };
 
 export async function runBudgetAutomation(args: RunBudgetAutomationArgs): Promise<AutomationResult> {
+  const { budgetOpeningRangeStart, budgetOpeningRangeEnd } = args.config;
+
+  if (!budgetOpeningRangeStart || !budgetOpeningRangeEnd) {
+    throw new Error("budgetOpeningRangeStart and budgetOpeningRangeEnd are required");
+  }
+
   const now = args.now ?? new Date();
-  const openingRange = getOpeningDateRange(
-    args.config.budgetOpeningRangeStart,
-    args.config.budgetOpeningRangeEnd,
-    args.config.timezone
-  );
+  const openingRange = getOpeningDateRange(budgetOpeningRangeStart, budgetOpeningRangeEnd, args.config.timezone);
   const olderThan = getOlderThanCutoff(now);
   const budgets = await args.repository.fetchEligibleBudgets({
     olderThan,
