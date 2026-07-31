@@ -240,4 +240,88 @@ describe("budget automation job", () => {
     expect(result).toEqual({ processed: 1, created: 0, failed: 1, skipped: 0 });
     expect(repository.markBudgetAsSent).not.toHaveBeenCalled();
   });
+
+  it("marks Ferraco own-company budgets as sent without creating CRM cards", async () => {
+    const repository: BudgetRepository = {
+      fetchEligibleBudgets: vi.fn(async () => [
+        {
+          dav_id: "2470999",
+          customer_name: "Ferraco Sul",
+          cpf_cnpj: "88287727000304",
+          cell_phone: "48999999999",
+          total: 10
+        }
+      ]),
+      markBudgetAsSent: vi.fn(async () => undefined),
+      close: vi.fn(async () => undefined)
+    };
+    const crm: CrmClient = {
+      resolvePanelContext: vi.fn(async () => ({
+        panelId: "panel-123",
+        stepId: "step-123",
+        customFields: []
+      })),
+      createCard: vi.fn(async () => ({ id: "card-123" }))
+    };
+    const contacts: ContactClient = {
+      resolveContactId: vi.fn(async () => "contact-cell")
+    };
+
+    const result = await runBudgetAutomation({
+      config,
+      repository,
+      crm,
+      contacts,
+      now: new Date("2026-06-09T14:00:00.000Z")
+    });
+
+    expect(result).toEqual({ processed: 1, created: 0, failed: 0, skipped: 1 });
+    expect(crm.createCard).not.toHaveBeenCalled();
+    expect(contacts.resolveContactId).not.toHaveBeenCalled();
+    expect(repository.markBudgetAsSent).toHaveBeenCalledWith(
+      "2470999",
+      new Date("2026-06-09T14:00:00.000Z")
+    );
+  });
+
+  it("counts as failed when marking an own-company budget as sent fails", async () => {
+    const repository: BudgetRepository = {
+      fetchEligibleBudgets: vi.fn(async () => [
+        {
+          dav_id: "2470999",
+          customer_name: "Ferraco Sul",
+          cpf_cnpj: "88.287.727/0006-57",
+          cell_phone: "48999999999",
+          total: 10
+        }
+      ]),
+      markBudgetAsSent: vi.fn(async () => {
+        throw new Error("db down");
+      }),
+      close: vi.fn(async () => undefined)
+    };
+    const crm: CrmClient = {
+      resolvePanelContext: vi.fn(async () => ({
+        panelId: "panel-123",
+        stepId: "step-123",
+        customFields: []
+      })),
+      createCard: vi.fn(async () => ({ id: "card-123" }))
+    };
+    const contacts: ContactClient = {
+      resolveContactId: vi.fn(async () => "contact-cell")
+    };
+
+    const result = await runBudgetAutomation({
+      config,
+      repository,
+      crm,
+      contacts,
+      now: new Date("2026-06-09T14:00:00.000Z")
+    });
+
+    expect(result).toEqual({ processed: 1, created: 0, failed: 1, skipped: 0 });
+    expect(crm.createCard).not.toHaveBeenCalled();
+    expect(contacts.resolveContactId).not.toHaveBeenCalled();
+  });
 });

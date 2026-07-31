@@ -1,6 +1,7 @@
 import { buildCardPayload, resolveDavId } from "./card-payload.js";
 import { listMissingSemanticFields } from "./custom-fields.js";
 import { getOpeningDateRange, getOlderThanCutoff } from "./date-window.js";
+import { isOwnCompanyDocument } from "./own-company.js";
 import { getValidPhoneCandidates } from "./phone.js";
 import type { AutomationConfig, AutomationResult, BudgetRecord, BudgetRepository, ContactClient, CrmClient } from "./types.js";
 
@@ -65,6 +66,18 @@ export async function runBudgetAutomation(args: RunBudgetAutomationArgs): Promis
     if (recordId === undefined || recordId === null || recordId === "") {
       failed += 1;
       console.error(`Budget ${davId} skipped because ${args.config.budgetIdColumn} is empty`);
+      continue;
+    }
+
+    if (isOwnCompanyDocument(budget.cpf_cnpj)) {
+      try {
+        await args.repository.markBudgetAsSent(String(recordId), now);
+        skipped += 1;
+        console.warn(`Budget ${davId}: own-company CNPJ, marked as sent without CRM card`);
+      } catch (error) {
+        failed += 1;
+        console.error(`Failed to mark own-company budget ${davId} as sent`, error);
+      }
       continue;
     }
 
